@@ -1,9 +1,10 @@
 #include <algorithm>
+#include <numeric>
 #include <utils.hpp>
 
 int main() {
-  auto lines = aoc::read_file_by_lines("input.txt");
-  auto ids = lines | std::views::transform([](std::string_view line) {
+  const auto lines = aoc::read_file_by_lines("input.txt");
+  const auto ids = lines | std::views::transform([](std::string_view line) {
                return std::atoi(line.data());
              });
 
@@ -17,16 +18,15 @@ int main() {
     const auto comp = [](const auto &kvp1, const auto &kvp2) {
       return kvp1.second < kvp2.second;
     };
-   
-    const auto it = std::ranges::max_element(mCounts, comp);
-    const auto it2 = std::ranges::min_element(mCounts, comp);
 
-    arNumsMax[i] = it->first;
-    arNumsMin[i] = it2->first;
+    const auto [it, it2] = std::ranges::minmax_element(mCounts, comp);
+
+    arNumsMax[i] = it2->first;
+    arNumsMin[i] = it->first;
     mCounts.erase(it);
     mCounts.erase(it2);    
   }
 
-  std::println("Part 1 result: {}", arNumsMax[0] * arNumsMax[1] * arNumsMax[2]);
-  std::println("Part 2 result: {}", arNumsMin[0] * arNumsMin[1] * arNumsMin[2]);
+  std::println("Part 1 result: {}", std::reduce(arNumsMax.cbegin(), arNumsMax.cend(), 1, std::multiplies{}));
+  std::println("Part 2 result: {}", std::reduce(arNumsMin.cbegin(), arNumsMin.cend(), 1, std::multiplies{}));
 }  
