@@ -24,13 +24,38 @@ struct bar_code {
     return (i-idx) == seq.length() || i == m_barcode.length();
   }
 
+  constexpr bool matches_at_replace_wildcards(std::size_t idx,
+                                              std::string &seq) const noexcept {
+    assert(idx < m_barcode.length());
+    
+    std::size_t i = idx;
+    while (i < m_barcode.length() && (i - idx) < seq.length() &&
+           (m_barcode[i] == seq[i - idx] || m_barcode[i] == '?' || seq[i - idx] == '?')) {
+      if (m_barcode[i] != '?' && seq[i - idx] == '?')
+	seq[i - idx] = m_barcode[i];
+      ++i;
+      }
+    
+    return (i-idx) == seq.length() || i == m_barcode.length();    
+  }    
+
   constexpr bool matches_whole(std::string_view seq) const noexcept {
     std::size_t i{};
     while (i < m_barcode.length() && matches_at(i, seq))
       i += seq.length();
 
     return i >= m_barcode.length();
+  }
+
+  constexpr bool matches_whole_replace_wildcards(std::string seq) const noexcept {
+    std::size_t i{};
+    while (i < m_barcode.length() && matches_at_replace_wildcards(i, seq)) {
+      i += seq.length();
+    }      
+
+    return i >= m_barcode.length();
   }    
+  
 };
 
 static_assert(bar_code{"??ab?def?"}.matches_at(0, "zza"));
@@ -82,7 +107,27 @@ std::size_t solve_part1(std::span<const std::string_view> barcodes) {
   }
 
   return total;
-}  
+}
+
+constexpr std::size_t solve_part2(std::string_view bc) {
+
+  bar_code barcode { bc };
+  for (std::size_t seq_len = 1; seq_len < bc.length(); ++seq_len) {
+    std::string mask = std::string{ bc.substr(0, seq_len) };
+
+    if (barcode.matches_whole_replace_wildcards(std::move(mask)))
+      return seq_len;
+  }
+
+  return bc.length();
+}
+
+static_assert(solve_part2(examples[0]) == 3);
+static_assert(solve_part2(examples[1]) == 2);
+static_assert(solve_part2(examples[2]) == 5);
+static_assert(solve_part2(examples[3]) == 4);
+static_assert(solve_part2(examples[4]) == 1);
+static_assert(solve_part2(examples[5]) == 1);
 
 int main() {
   std::ifstream f{"input.txt"};
@@ -90,26 +135,21 @@ int main() {
                     std::istreambuf_iterator<char>{}};
   f.close();
 
-  auto lines =
-      std::ranges::views::split(input, '\n') |
-      std::ranges::views::transform(
-          [](auto &&rng) { return std::string_view(rng.begin(), rng.end()); }) |
-      std::ranges::views::filter([](auto sv) { return not sv.empty(); }) |
-      std::ranges::to<std::vector>();
+  {
+    auto lines =
+        std::ranges::views::split(input, '\n') |
+        std::ranges::views::transform([](auto &&rng) {
+          return std::string_view(rng.begin(), rng.end());
+        }) |
+        std::ranges::views::filter([](auto sv) { return not sv.empty(); }) |
+        std::ranges::to<std::vector>();
 
+    const auto part1 = solve_part1(lines);
+    std::println("Part 1 result: {}", part1);
+  }
 
-  const auto part1 = solve_part1(lines);
-  std::println("Part 1 result: {}", part1);
+  std::erase(input, '\n');
 
-  //  std::println("{}", solve_part1("rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r"));  
-
-
-  /*
-  std::println("{}", solve_part1(examples[0]));
-  std::println("{}", solve_part1(examples[1]));
-  std::println("{}", solve_part1(examples[2]));
-  std::println("{}", solve_part1(examples[3]));
-  std::println("{}", solve_part1(examples[4]));
-  std::println("{}", solve_part1(examples[5]));
-  */
+  const auto part2 = solve_part2(input);
+  std::println("Part 2 result: {}", part2);
 }               
