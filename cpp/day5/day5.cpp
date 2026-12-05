@@ -8,25 +8,23 @@
 #include <cassert>
 #include <cstdlib>
 #include <unordered_set>
-#include <algorithm>
+#include <fstream>
 
 using namespace std::literals;
 using display_t = long;
 
 const auto example = "[9] [*9] [/2] [1->9] [oct] [bksp]"sv;
-const auto input = "[6] [bksp] [*8] [9] [1->9] [0->4] [/3] [*9] [oct]"sv;
 
 class buttons {
   using button_t = std::function<display_t(display_t)>;
 
   std::vector<button_t> m_buttons;
 
-  static button_t parse_button(std::string_view button) {
-    std::regex btn_rex{R"(\[(.+)\])"};
-
+  static button_t parse_button(std::string button) {
     std::smatch match;
-    std::string strbut{ button };
-    assert(std::regex_match(strbut, match, btn_rex));
+    
+    std::regex_match(button, match, std::regex{R"(\[(.+)\])"});
+    
     const auto contents = match[1].str();
     const auto match_regex = [&contents, &match](std::string_view rex) {
       return std::regex_match(contents, match, std::regex{rex.data()});
@@ -40,7 +38,7 @@ class buttons {
     } else if (match_regex(R"(/(\d+))")) {
       return [num=std::atoi(match[1].str().c_str())](display_t disp) { return disp / num; };
     } else if (match_regex(R"((\d+)->(\d+))")) {
-      return [num1=match[1].str(), num2=match[2].str()](display_t disp) -> display_t {
+      return [num1=match[1].str(), num2=match[2].str()](display_t disp) {
         std::string s{std::to_string(disp)};
         s = std::regex_replace(s, std::regex{num1}, num2);
         return std::atol(s.c_str());
@@ -53,8 +51,7 @@ class buttons {
       return [](display_t disp) { return disp / 10; };
     }
 
-    std::string err = std::format("Unrecognized button format: '{}'", button);
-    throw std::runtime_error(err);
+    throw std::runtime_error(std::format("Unrecognized button format: '{}'", button));
   }
   
 public:
@@ -64,7 +61,7 @@ public:
                  return std::string_view{rng.begin(), rng.end()};
                });
     for (const auto button : tmp) {
-      m_buttons.push_back(parse_button(button));
+      m_buttons.push_back(parse_button(std::string{button}));
     }
   }    
 
@@ -88,11 +85,19 @@ public:
   display_t display() const noexcept { return m_display; }
   void push(std::size_t idx) noexcept {
     m_display = m_buttons->button_at(idx)(m_display);
+  }
+  bool push_bounded(std::size_t idx) noexcept {
+    const auto tmp = m_buttons->button_at(idx)(m_display);
+    if (tmp < 10000) {
+      m_display = tmp;
+      return true;
+    }
+    return false;
   }    
   std::size_t num_buttons() const noexcept { return m_buttons->num_buttons(); }
 };
 
-void solve_part1_impl(const microwave& m, std::unordered_set<std::size_t>& nums, int level = 0) {
+void solve_part1_impl(const microwave& m, std::unordered_set<long>& nums, int level = 0) {
   if (level == 3)
     return;
 
@@ -104,20 +109,44 @@ void solve_part1_impl(const microwave& m, std::unordered_set<std::size_t>& nums,
   }
 }
 
-std::size_t solve_part1(const microwave &m) {
-  std::unordered_set<std::size_t> nums;
+long solve_part1(const microwave &m) {
+  std::unordered_set<long> nums;
   solve_part1_impl(m, nums, 0);
-  return std::accumulate(nums.begin(), nums.end(), 0);
+  return std::accumulate(nums.begin(), nums.end(), 0L);
 }
 
-void solve_part2_impl(microwave m)
-{}
+void solve_part2_impl(microwave m, std::unordered_set<long>& nums) {
+  for (std::size_t i{}; i < m.num_buttons(); ++i) {
+    auto tmp = m;    
+    if (const auto succ = tmp.push_bounded(i); succ and not nums.contains(tmp.display())) {
+      nums.insert(tmp.display());
+      solve_part2_impl(tmp, nums);
+    }
+  }
+  
+}
 
-std::size_t solve_part2(const microwave &m) {}
+long solve_part2(const microwave &m) {
+  std::unordered_set<long> nums;
+  solve_part2_impl(m, nums);
+  return std::accumulate(nums.begin(), nums.end(), 0L);
+}
 
-int main(){
+int main() {
+  std::ifstream f{"input.txt"};
+  std::string input{std::istreambuf_iterator<char>{f},
+                    std::istreambuf_iterator<char>{}};
+  f.close();
+
+  // Trim EOL  
+  input = input.substr(0, input.length() - 1);
+
   buttons btns{input};
   microwave mic{&btns};
+  
   const auto part1 = solve_part1(mic);
-  std::println("{}", part1);
+  const auto part2 = solve_part2(mic);
+  
+  std::println("Part 1 result: {}", part1);
+  std::println("Part 2 result: {}", part2);  
 }
